@@ -8,21 +8,9 @@ import sys
 from typing import Optional
 
 from analyzer.agent_formatter import render_agent_section
-
-for _stream in (sys.stdout, sys.stderr):
-    if hasattr(_stream, "reconfigure"):
-        try:
-            _stream.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
-
-from analyzer.constants import (
-    COL_WIDTH_LINE,
-    COL_WIDTH_SEVERITY,
-    COL_WIDTH_SMELL,
-    PLAIN_SEPARATOR_WIDTH,
-)
+from analyzer.constants import COL_WIDTH_LINE, COL_WIDTH_SEVERITY, COL_WIDTH_SMELL
 from analyzer.models import AnalysisConfig, FileAnalysisResult, ProjectReport, Severity
+from analyzer.plain_renderer import PlainConsoleRenderer, select_detail_files
 from analyzer.ui_theme import (
     build_progress_bar,
     build_ratio_bar,
@@ -31,6 +19,13 @@ from analyzer.ui_theme import (
     get_severity_pill_style,
     get_smell_label,
 )
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
 HAS_RICH = False
 try:
@@ -160,10 +155,7 @@ def _build_distribution_table(report: ProjectReport) -> Optional[Table]:
     total_all = len(report.all_smells)
     table = Table(
         title="📊 Distribución de Deuda Técnica por Categoría",
-        box=box.ROUNDED,
-        border_style="cyan",
-        header_style="bold cyan",
-        expand=True,
+        box=box.ROUNDED, border_style="cyan", header_style="bold cyan", expand=True,
     )
     table.add_column("Categoría de Code Smell", style="bold white")
     table.add_column("Crítica", justify="center", style="bold red")
@@ -212,7 +204,7 @@ class ConsoleRenderer:
         if self.use_rich:
             self._render_rich_dashboard(report, config)
         else:
-            self._render_plain_report(report, config)
+            PlainConsoleRenderer(no_color=self.no_color).render(report, config)
         render_agent_section(report, config)
 
     def _render_rich_dashboard(self, report: ProjectReport, config: AnalysisConfig) -> None:
@@ -220,77 +212,27 @@ class ConsoleRenderer:
         self.console.print(_build_header_panel(config))
         self.console.print(_build_kpi_dashboard(report))
 
-        flagged = report.files_with_smells
-        if not flagged:
+        if not report.files_with_smells:
             self.console.print(_build_clean_project_panel())
             self.console.print()
             return
 
+        shown_files, omitted = select_detail_files(report, config.full_report)
         self.console.print()
-        self.console.print(Rule(f"[bold bright_cyan]🔍 HALLAZGOS DETALLADOS ({len(flagged)} archivos)[/bold bright_cyan]"))
-        for file_res in flagged:
+        self.console.print(Rule(f"[bold bright_cyan]🔍 HALLAZGOS DETALLADOS ({len(report.files_with_smells)} archivos)[/bold bright_cyan]"))
+        for file_res in shown_files:
             self.console.print()
             self.console.print(_build_file_smells_table(file_res))
+        if omitted > 0:
+            self.console.print(
+                f"[dim yellow]ℹ️ Se omitieron {omitted} hallazgos en tablas para evitar cortes en terminal. "
+                "Usa --full para ver todas las tablas.[/dim yellow]"
+            )
 
         self.console.print()
         self.console.print(Rule("[bold bright_cyan]📈 RESUMEN EJECUTIVO Y PRIORIDADES[/bold bright_cyan]"))
-        dist_table = _build_distribution_table(report)
-        if dist_table:
+        if dist_table := _build_distribution_table(report):
             self.console.print(dist_table)
-        prio_table = _build_priority_table(report)
-        if prio_table:
+        if prio_table := _build_priority_table(report):
             self.console.print(prio_table)
         self.console.print()
-
-    def _render_plain_report(self, report: ProjectReport, config: AnalysisConfig) -> None:
-        c_reset = "" if self.no_color else "\033[0m"
-        c_bold = "" if self.no_color else "\033[1m"
-        c_cyan = "" if self.no_color else "\033[96m"
-        c_green = "" if self.no_color else "\033[92m"
-        sep = "=" * PLAIN_SEPARATOR_WIDTH
-
-        print(f"\n{c_bold}{c_cyan}{sep}{c_reset}")
-        print(f"{c_bold} ⚡ CLEAN CODE SMELL ANALYZER v2.0 — REPORTE DE AUDITORÍA{c_reset}")
-        print(f" 📁 Destino: {config.path.resolve()} | 🌐 Lenguaje: {config.lang.upper()}")
-        print(f"{c_bold}{c_cyan}{sep}{c_reset}\n")
-
-        self._print_plain_files(report, c_bold, c_green, c_reset)
-        self._print_plain_summary(report, c_bold, c_cyan, c_reset)
-
-    def _print_plain_files(
-        self, report: ProjectReport, c_bold: str, c_green: str, c_reset: str
-    ) -> None:
-        flagged = report.files_with_smells
-        if not flagged:
-            print(f"{c_green}✔ EXCELENTE: 0 Code Smells detectados en los archivos escaneados.{c_reset}\n")
-            return
-        for file_res in flagged:
-            print(f"{c_bold}📂 {file_res.path} ({len(file_res.smells)} smells | {file_res.lines_count} LOC | {file_res.penalty_score} pts){c_reset}")
-            print("-" * PLAIN_SEPARATOR_WIDTH)
-            for smell in file_res.smells:
-                sev_col = "" if self.no_color else smell.severity.color_ansi
-                label = get_smell_label(smell.smell_type)
-                print(f"  [L{smell.line:>4}] {sev_col}[{smell.severity.value:<7}]{c_reset} {c_bold}{label}{c_reset}")
-                print(f"         📌 Diagnóstico: {smell.diagnosis}")
-                print(f"         {c_green}🛠️ Refactor:    {smell.suggestion}{c_reset}")
-            print()
-
-    def _print_plain_summary(
-        self, report: ProjectReport, c_bold: str, c_cyan: str, c_reset: str
-    ) -> None:
-        score, grade, desc = report.health_score
-        bar = build_progress_bar(score)
-        line = "-" * PLAIN_SEPARATOR_WIDTH
-        print(f"{c_bold}{c_cyan}{line}{c_reset}")
-        print(f"{c_bold}🏆 HEALTH SCORE GLOBAL: {grade} ({score}/100)  [{bar}]{c_reset}")
-        print(f"Evaluación: {desc}")
-        print(f"Archivos: {report.total_files_scanned} | LOC: {report.total_loc} | Tiempo: {report.duration_seconds:.2f}s")
-        print(f"{c_bold}{c_cyan}{line}{c_reset}\n")
-
-        top_files = report.top_priority_files
-        if top_files:
-            print(f"{c_bold}🎯 Top 3 Archivos de Mayor Prioridad a Refactorizar:{c_reset}")
-            for rank, f_res in enumerate(top_files, start=1):
-                medal = format_rank_medal(rank)
-                print(f"  {medal} {f_res.path} — {len(f_res.smells)} smells ({f_res.penalty_score} pts) -> Foco: {f_res.dominant_smell}")
-            print()

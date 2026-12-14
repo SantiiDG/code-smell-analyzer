@@ -50,11 +50,14 @@ ALLOWED_NUMERIC_LITERALS: FrozenSet[int | float] = frozenset(
     {-1, 0, 1, 2, 0.0, 1.0, 0.5, 100}
 )
 
-# Anchos y separadores de tablas en consola
+# Anchos, límites y separadores de tablas en consola
 PLAIN_SEPARATOR_WIDTH: int = 75
 COL_WIDTH_LINE: int = 8
 COL_WIDTH_SEVERITY: int = 12
 COL_WIDTH_SMELL: int = 26
+MAX_TERMINAL_DETAIL_SMELLS: int = 25
+MAX_TERMINAL_AGENT_LINES: int = 150
+AGENT_BACKUP_FILENAME: str = "smells_para_agente.txt"
 
 # Directorios y archivos ignorados automáticamente durante el descubrimiento
 IGNORED_DIRS: Set[str] = {

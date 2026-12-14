@@ -122,6 +122,9 @@ class AnalysisConfig:
     min_severity: Optional[Severity] = None
     no_color: bool = False
     agent_only: bool = False
+    full_report: bool = False
+    copy_to_clipboard: bool = False
+    agent_file: Optional[Path] = None
     exclude_patterns: Set[str] = field(default_factory=set)
 
 

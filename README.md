@@ -38,8 +38,9 @@ code-smell-analyzer/
 │   ├── polyglot_analyzer.py      # Analizador léxico para JS, TS, Java, C#, C++, Go, PHP
 │   ├── engine.py                 # Orquestador central de análisis
 │   ├── ui_theme.py               # Tema visual, iconos, barras y estilos Rich
-│   ├── agent_formatter.py        # Formateador de texto plano optimizado para agentes IA
-│   ├── renderers.py              # Renderizador visual en terminal (Rich UI + Fallback ANSI)
+│   ├── plain_renderer.py         # Renderizador de respaldo ANSI/plano y paginación
+│   ├── agent_formatter.py        # Formateador compacto para agentes IA y portapapeles
+│   ├── renderers.py              # Renderizador visual en terminal (Rich UI)
 │   ├── exporters.py              # Exportadores a Markdown (.md) y JSON (.json)
 │   └── cli.py                    # Configuración de argumentos CLI y flujo de ejecución
 ├── tests/                        # Suite de pruebas unitarias y test de auto-auditoría
@@ -115,15 +116,21 @@ python smell_analyzer.py --exclude migrations legacy_scripts
 python smell_analyzer.py --max-line-func 25 --max-params 3 --max-nesting 2 --max-complexity 8
 ```
 
-### 6. Formato listo para copiar y pegar a un Agente IA
-Al finalizar cada análisis con hallazgos, se imprime automáticamente un bloque limpio en texto plano (`COPIA ESTE TEXTO PARA TU AGENTE`) sin bordes de tabla. Si quieres obtener **únicamente** ese texto (ideal para copiar al portapapeles):
+### 6. Formato listo para copiar y pegar a un Agente IA (Sin cortes en terminal)
+Al finalizar cada análisis con hallazgos, se imprime automáticamente un bloque compacto agrupado por archivo (`COPIA ESTE TEXTO PARA TU AGENTE`), limitando las tablas Rich superiores si hay muchos smells para no saturar el historial de la terminal:
 
 ```bash
-# Imprimir solo el listado compacto para un agente IA
+# Copiar automáticamente el listado completo al portapapeles (Windows/Mac/Linux)
+python smell_analyzer.py --path "C:\ruta\a\tu\proyecto" --copy
+
+# Guardar todo el texto plano para el agente en un archivo .txt sin cortes
+python smell_analyzer.py --path "C:\ruta\a\tu\proyecto" --agent-file smells_agente.txt
+
+# Imprimir solo el listado compacto para agente (sin dashboard visual)
 python smell_analyzer.py --path "C:\ruta\a\tu\proyecto" --agent-only
 
-# Copiarlo directamente al portapapeles en Windows (PowerShell / CMD)
-python smell_analyzer.py --path "C:\ruta\a\tu\proyecto" --agent-only | clip
+# Mostrar absolutamente todas las tablas detalladas en terminal (sin límite de filas)
+python smell_analyzer.py --path "C:\ruta\a\tu\proyecto" --full
 ```
 
 ---
