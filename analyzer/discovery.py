@@ -12,7 +12,10 @@ from analyzer.constants import (
     ALL_SUPPORTED_EXTENSIONS,
     BINARY_EXTENSIONS,
     IGNORED_DIRS,
+    IGNORED_EXACT_FILENAMES,
+    IGNORED_FILENAME_SUBSTRINGS,
     IGNORED_FILE_SUFFIXES,
+    IGNORED_PATH_FRAGMENTS,
     LANGUAGE_EXTENSIONS,
 )
 
@@ -24,20 +27,31 @@ def is_ignored_directory(dir_name: str, extra_excludes: Set[str]) -> bool:
     return dir_name.endswith(".egg-info")
 
 
+def _has_ignored_path_fragment(path: Path) -> bool:
+    """Verifica si la ruta completa contiene un subdirectorio de tests, mocks o plantillas."""
+    normalized = f"/{path.as_posix().lower()}"
+    return any(fragment in normalized for fragment in IGNORED_PATH_FRAGMENTS)
+
+
+def _is_ignored_filename(name_lower: str, extra_excludes: Set[str]) -> bool:
+    """Evalúa si el nombre de archivo coincide con patrones de test, mock o minificados."""
+    if name_lower in extra_excludes or name_lower in IGNORED_EXACT_FILENAMES:
+        return True
+    if any(sub in name_lower for sub in IGNORED_FILENAME_SUBSTRINGS):
+        return True
+    return any(name_lower.endswith(suffix) for suffix in IGNORED_FILE_SUFFIXES)
+
+
 def is_ignored_path(path: Path, extra_excludes: Optional[Set[str]] = None) -> bool:
-    """Determina si una ruta corresponde a un archivo binario, minificado o carpeta ignorada."""
+    """Determina si una ruta corresponde a un archivo binario, test, mock o carpeta ignorada."""
     excludes = extra_excludes or set()
     if any(is_ignored_directory(part, excludes) for part in path.parts):
         return True
-
+    if _has_ignored_path_fragment(path):
+        return True
     if path.suffix.lower() in BINARY_EXTENSIONS:
         return True
-
-    name_lower = path.name.lower()
-    if name_lower in excludes:
-        return True
-
-    return any(name_lower.endswith(suffix) for suffix in IGNORED_FILE_SUFFIXES)
+    return _is_ignored_filename(path.name.lower(), excludes)
 
 
 def resolve_target_extensions(lang: str) -> Set[str]:
@@ -84,5 +98,9 @@ def discover_files(
 
     valid_extensions = resolve_target_extensions(lang)
     for current_dir, dirnames, filenames in os.walk(root):
+        current_path = Path(current_dir)
+        if _has_ignored_path_fragment(current_path / "_"):
+            dirnames[:] = []
+            continue
         dirnames[:] = [d for d in dirnames if not is_ignored_directory(d, excludes)]
         yield from _filter_matching_files(current_dir, filenames, valid_extensions, excludes)

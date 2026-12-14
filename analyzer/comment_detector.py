@@ -1,5 +1,6 @@
 """
 Heurística poliglota para la detección de bloques de código muerto/comentado.
+Excluye explícitamente bloques de documentación JSDoc / Javadoc (/** ... */).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ PROSE_PREFIXES: Tuple[str, ...] = (
 )
 
 DOC_DECORATION_PREFIXES: Tuple[str, ...] = (
-    "#", "=", "-", "*", "/", "!", "@param", "@return", ":param", ":return",
+    "#", "=", "-", "*", "/", "!", "@param", "@return", "@example", ":param", ":return",
 )
 
 CODE_SYNTAX_PATTERNS: Tuple[str, ...] = (
@@ -43,12 +44,14 @@ COMPILED_CODE_REGEX = re.compile("|".join(f"(?:{pattern})" for pattern in CODE_S
 
 
 def extract_comment_body(raw_line: str) -> Optional[str]:
-    """Extrae el texto interno si la línea es un comentario, o retorna None."""
+    """Extrae el texto interno si la línea es un comentario simple, o retorna None."""
     stripped = raw_line.strip()
     if stripped.startswith("#"):
         return stripped.lstrip("#").strip()
     if stripped.startswith("//"):
         return stripped.lstrip("/").strip()
+    if stripped.startswith("/*") and not stripped.startswith("/**"):
+        return stripped[2:].rstrip("*/").strip()
     if stripped.startswith("*") and not stripped.startswith("*/"):
         return stripped.lstrip("*").strip()
     return None
@@ -58,9 +61,7 @@ def is_commented_code_line(comment_body: Optional[str]) -> bool:
     """Evalúa si el texto de un comentario corresponde a instrucciones de código."""
     if not comment_body:
         return False
-    if comment_body.startswith(PROSE_PREFIXES):
-        return False
-    if comment_body.startswith(DOC_DECORATION_PREFIXES):
+    if comment_body.startswith(PROSE_PREFIXES) or comment_body.startswith(DOC_DECORATION_PREFIXES):
         return False
     return bool(COMPILED_CODE_REGEX.search(comment_body))
 
@@ -76,20 +77,39 @@ def _flush_block(
     current_block.clear()
 
 
+JSDOC_OPEN = "/**"
+
+
+def _advance_jsdoc_state(stripped: str, in_jsdoc: bool) -> Tuple[bool, bool]:
+    """Actualiza el estado de bloque JSDoc/Javadoc (/** ... */). Retorna (omitir, nuevo_estado)."""
+    if in_jsdoc:
+        return True, ("*/" not in stripped)
+    if stripped.startswith(JSDOC_OPEN):
+        closes_inline = "*/" in stripped[len(JSDOC_OPEN):]
+        return True, not closes_inline
+    return False, False
+
+
 def detect_commented_code_blocks(
     lines: List[str],
     min_consecutive: int = MIN_COMMENTED_CODE_LINES,
 ) -> List[Tuple[int, int, int]]:
     """
-    Escanea las líneas de un archivo identificando bloques de código comentado.
-    Retorna lista de tuplas: (start_line, end_line, line_count).
+    Escanea las líneas de un archivo identificando bloques de código comentado,
+    ignorando bloques de documentación JSDoc/Javadoc (/** ... */).
     """
     blocks: List[Tuple[int, int, int]] = []
     current_block: List[int] = []
+    in_jsdoc = False
 
     for line_num, raw_line in enumerate(lines, start=1):
-        comment_body = extract_comment_body(raw_line)
-        if is_commented_code_line(comment_body):
+        stripped = raw_line.strip()
+        skip_line, in_jsdoc = _advance_jsdoc_state(stripped, in_jsdoc)
+        if skip_line:
+            _flush_block(current_block, min_consecutive, blocks)
+            continue
+
+        if is_commented_code_line(extract_comment_body(raw_line)):
             current_block.append(line_num)
         else:
             _flush_block(current_block, min_consecutive, blocks)
