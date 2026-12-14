@@ -37,6 +37,8 @@ code-smell-analyzer/
 │   ├── python_analyzer.py        # Analizador AST para Python (McCabe, Nesting, SRP, SLAP)
 │   ├── polyglot_analyzer.py      # Analizador léxico para JS, TS, Java, C#, C++, Go, PHP
 │   ├── engine.py                 # Orquestador central de análisis
+│   ├── ui_theme.py               # Tema visual, iconos, barras y estilos Rich
+│   ├── agent_formatter.py        # Formateador de texto plano optimizado para agentes IA
 │   ├── renderers.py              # Renderizador visual en terminal (Rich UI + Fallback ANSI)
 │   ├── exporters.py              # Exportadores a Markdown (.md) y JSON (.json)
 │   └── cli.py                    # Configuración de argumentos CLI y flujo de ejecución
@@ -111,6 +113,17 @@ python smell_analyzer.py --exclude migrations legacy_scripts
 ### 5. Personalizar umbrales de arquitectura
 ```bash
 python smell_analyzer.py --max-line-func 25 --max-params 3 --max-nesting 2 --max-complexity 8
+```
+
+### 6. Formato listo para copiar y pegar a un Agente IA
+Al finalizar cada análisis con hallazgos, se imprime automáticamente un bloque limpio en texto plano (`COPIA ESTE TEXTO PARA TU AGENTE`) sin bordes de tabla. Si quieres obtener **únicamente** ese texto (ideal para copiar al portapapeles):
+
+```bash
+# Imprimir solo el listado compacto para un agente IA
+python smell_analyzer.py --path "C:\ruta\a\tu\proyecto" --agent-only
+
+# Copiarlo directamente al portapapeles en Windows (PowerShell / CMD)
+python smell_analyzer.py --path "C:\ruta\a\tu\proyecto" --agent-only | clip
 ```
 
 ---

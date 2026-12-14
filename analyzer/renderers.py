@@ -7,17 +7,14 @@ from __future__ import annotations
 import sys
 from typing import Optional
 
-# Garantizar codificación UTF-8 para consolas Windows
-if hasattr(sys.stdout, "reconfigure"):
-    try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
-if hasattr(sys.stderr, "reconfigure"):
-    try:
-        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
+from analyzer.agent_formatter import render_agent_section
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
 from analyzer.constants import (
     COL_WIDTH_LINE,
@@ -216,6 +213,7 @@ class ConsoleRenderer:
             self._render_rich_dashboard(report, config)
         else:
             self._render_plain_report(report, config)
+        render_agent_section(report, config)
 
     def _render_rich_dashboard(self, report: ProjectReport, config: AnalysisConfig) -> None:
         self.console.print()

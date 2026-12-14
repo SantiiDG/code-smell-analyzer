@@ -5,13 +5,17 @@ Verifica todas las heurísticas AST, Polyglot, exportadores y auto-auditoría.
 
 from __future__ import annotations
 
+from contextlib import redirect_stdout
+import io
 from pathlib import Path
 import tempfile
 import unittest
 
+from analyzer.agent_formatter import format_agent_prompt
+from analyzer.cli import run_cli
 from analyzer.engine import SmellAnalyzerEngine
 from analyzer.exporters import ReportExporter
-from analyzer.models import AnalysisConfig, SmellType
+from analyzer.models import AnalysisConfig, CodeSmell, FileAnalysisResult, ProjectReport, Severity, SmellType
 from analyzer.polyglot_analyzer import PolyglotHeuristicAnalyzer
 from analyzer.python_analyzer import PythonASTAnalyzer
 
@@ -21,6 +25,9 @@ TEST_PARAM_LIMIT: int = 3
 TEST_NESTING_LIMIT: int = 2
 TEST_CLASS_METHODS_LIMIT: int = 3
 TEST_COMPLEXITY_LIMIT: int = 3
+SAMPLE_SMELL_LINE: int = 15
+SAMPLE_LOC_COUNT: int = 20
+SAMPLE_DURATION_SEC: float = 0.01
 PERFECT_SCORE: float = 100.0
 
 
@@ -175,6 +182,40 @@ class TestPolyglotAndSelfAudit(unittest.TestCase):
             ReportExporter.export(report, config, json_path)
             self.assertTrue(md_path.exists())
             self.assertTrue(json_path.exists())
+
+    def test_agent_prompt_formatter_outputs_plain_actionable_lines(self) -> None:
+        smell = CodeSmell(
+            file_path=Path("app/service.py"),
+            line=SAMPLE_SMELL_LINE,
+            smell_type=SmellType.MAGIC_NUMBER,
+            severity=Severity.MEDIA,
+            diagnosis="Número mágico literal '42'.",
+            suggestion="Extraer '42' a una constante.",
+        )
+        file_res = FileAnalysisResult(
+            path=Path("app/service.py"),
+            lines_count=SAMPLE_LOC_COUNT,
+            smells=[smell],
+        )
+        report = ProjectReport(
+            total_files_scanned=1,
+            total_loc=SAMPLE_LOC_COUNT,
+            duration_seconds=SAMPLE_DURATION_SEC,
+            file_results=[file_res],
+        )
+        config = AnalysisConfig(path=Path("."))
+
+        prompt = format_agent_prompt(report, config)
+        self.assertIn("app", prompt)
+        self.assertIn(f":{SAMPLE_SMELL_LINE} [MEDIA] Magic Number:", prompt)
+        self.assertIn("Extraer '42' a una constante.", prompt)
+        self.assertNotIn("│", prompt)
+
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            exit_code = run_cli(["--path", str(Path(__file__).resolve().parent.parent), "--agent-only"])
+        self.assertEqual(exit_code, 0)
+        self.assertIn("0 code smells detectados", buffer.getvalue())
 
     def test_project_self_audit_is_hundred_percent_clean(self) -> None:
         project_root = Path(__file__).resolve().parent.parent

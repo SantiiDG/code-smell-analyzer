@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 from typing import List, Optional
 
+from analyzer.agent_formatter import format_agent_prompt
 from analyzer.constants import (
     DEFAULT_MAX_COMPLEXITY,
     DEFAULT_MAX_LINE_FILE,
@@ -89,6 +90,11 @@ def _add_output_arguments(parser: argparse.ArgumentParser) -> None:
         default=[],
         help="Nombres de archivos o carpetas adicionales a excluir del análisis.",
     )
+    parser.add_argument(
+        "--agent-only",
+        action="store_true",
+        help="Imprimir únicamente el listado compacto en texto plano para copiar/pegar a un agente IA.",
+    )
     parser.add_argument("--no-color", action="store_true", help="Desactivar colores ANSI y formato enriquecido.")
 
 
@@ -125,6 +131,7 @@ def build_config_from_args(args: argparse.Namespace) -> AnalysisConfig:
         export_path=export_path,
         min_severity=Severity.from_string(args.severity),
         no_color=args.no_color,
+        agent_only=args.agent_only,
         exclude_patterns=set(args.exclude or []),
     )
 
@@ -151,7 +158,10 @@ def run_cli(argv: Optional[List[str]] = None) -> int:
         return 1
 
     report = SmellAnalyzerEngine(config).run()
-    ConsoleRenderer(no_color=config.no_color).render(report, config)
+    if config.agent_only:
+        print(format_agent_prompt(report, config))
+    else:
+        ConsoleRenderer(no_color=config.no_color).render(report, config)
 
     if config.export_path is not None:
         ReportExporter.export(report, config, config.export_path)

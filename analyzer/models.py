@@ -121,6 +121,7 @@ class AnalysisConfig:
     export_path: Optional[Path] = None
     min_severity: Optional[Severity] = None
     no_color: bool = False
+    agent_only: bool = False
     exclude_patterns: Set[str] = field(default_factory=set)
 
 
